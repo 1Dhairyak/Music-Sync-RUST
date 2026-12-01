@@ -3,7 +3,6 @@ cache/
 settings.json
 music-sync.log
 __pycache__/
-.claude/
 # reference clips
 *.mp4
 *.tmp
@@ -12,7 +11,7 @@ build/
 dist/
 # mood-model training: lyrics fetched while measuring songs
 tools/.cache/
-# launch video and its render scripts (made with /brag)
+# launch video and its render scripts
 brag-output/
 # private Python environment made by install.bat
 .venv/

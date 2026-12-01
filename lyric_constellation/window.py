@@ -46,7 +46,7 @@ def show(player, worker):
 
 def watch_screens(api):
     """Every 2 seconds, check for monitors being plugged in or out."""
-    # ponytail: polling every 2 s; a Windows display-change hook would react instantly
+    # Trade-off: polling every 2 s; a Windows display-change hook would react instantly
     while api._open:
         try:
             api._sync_screens()

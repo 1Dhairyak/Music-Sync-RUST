@@ -1,0 +1,9 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "LyricConstellation",
+  "version": "1.0.1",
+  "identifier": "io.github.onedhairyak.lyricconstellation",
+  "build": { "frontendDist": "../ui" },
+  "app": { "withGlobalTauri": true, "windows": [], "security": { "csp": null } },
+  "bundle": { "active": true, "targets": ["nsis"], "icon": ["icons/icon.png", "icons/icon.ico"] }
+}

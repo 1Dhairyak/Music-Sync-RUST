@@ -159,7 +159,7 @@ async def watch(player):
             if listener and listener.done():
                 key = listener.result()
                 listener = None
-            # ponytail: listens again every 20 s to catch song changes and pauses; a pause shows up to 20 s late
+            # Trade-off: listens again every 20 s to catch song changes and pauses; a pause shows up to 20 s late
             if not listener and time.monotonic() - player.last_heard >= 20:
                 listener = asyncio.create_task(from_sound(player, key))
             continue
@@ -215,7 +215,7 @@ async def load_track(player, cur):
             return   # we know the song and the position: nothing left to find out
 
     # 3. Ask Shazam: for the song (no lyrics found under this title) or for the position (no timeline).
-    # ponytail: one Shazam try per song, at most every 30 s; add retries if songs get missed
+    # Trade-off: one Shazam try per song, at most every 30 s; add retries if songs get missed
     if time.monotonic() - player.last_heard < 30:
         if not player.status:
             player.status = "" if lyrics else NO_LYRICS

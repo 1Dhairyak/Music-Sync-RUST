@@ -1,0 +1,221 @@
+<title>Lyric Constellation in Rust</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@75..125,400..800&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+  /* Layout: one reading column; the numbers are paired bars (Python above, Rust below) on a per-row scale. */
+  :root {
+    --bg: #f4f5f9; --panel: #ffffff; --fg: #191b29; --muted: #5d6178; --rule: #dcdfea;
+    --gold: #a8860f; --py: #3567c9; --rs: #c4531f; --good: #1f7a4d;
+    --display: 'Archivo', 'Arial Narrow', system-ui, sans-serif;
+    --body: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+    --mono: 'JetBrains Mono', ui-monospace, Consolas, monospace;
+  }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+    --bg: #0d0f1c; --panel: #151829; --fg: #e9eaf3; --muted: #9a9eb8; --rule: #2a2e45;
+    --gold: #e8d44d; --py: #6d9bf0; --rs: #f08a52; --good: #5fcf94; color-scheme: dark } }
+  :root[data-theme="dark"] {
+    --bg: #0d0f1c; --panel: #151829; --fg: #e9eaf3; --muted: #9a9eb8; --rule: #2a2e45;
+    --gold: #e8d44d; --py: #6d9bf0; --rs: #f08a52; --good: #5fcf94; color-scheme: dark }
+
+  body { background: var(--bg); color: var(--fg); font: 15px/1.6 var(--body); }
+  .wrap { max-width: 900px; margin: 0 auto; padding-block: 48px 64px;
+    padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+    display: grid; gap: 44px; }
+  h1, h2 { font-family: var(--display); text-wrap: balance; margin: 0; }
+  h1 { font-size: clamp(2rem, 5vw, 3.1rem); font-stretch: 112%; font-weight: 800; line-height: 1.05; letter-spacing: -0.01em; }
+  h1 .star { color: var(--gold); }
+  h2 { font-size: 1.35rem; font-stretch: 105%; font-weight: 700; }
+  p { margin: 0; max-width: 65ch; }
+  .lede { color: var(--muted); font-size: 1.05rem; }
+  header { display: grid; gap: 14px; }
+  .eyebrow { font: 500 12px var(--mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--gold); }
+  section { display: grid; gap: 16px; min-width: 0; }
+  .note { color: var(--muted); font-size: 13px; }
+  .key { display: flex; gap: 18px; flex-wrap: wrap; font-size: 13px; color: var(--muted); }
+  .key span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; background: var(--c); }
+
+  /* paired bars */
+  .rows { display: grid; gap: 4px; background: var(--panel); border: 1px solid var(--rule); border-radius: 10px; padding: 8px 18px; }
+  .row { display: grid; grid-template-columns: minmax(0, 15rem) minmax(0, 1fr) 5.5rem; gap: 6px 16px; align-items: center;
+    padding: 12px 0; border-bottom: 1px solid var(--rule); }
+  .row:last-child { border-bottom: 0; }
+  .label { grid-row: span 2; display: grid; gap: 2px; min-width: 0; }
+  .label b { font-weight: 600; }
+  .label small { color: var(--muted); font-size: 12px; line-height: 1.4; }
+  .bar { display: flex; align-items: center; gap: 8px; min-width: 0; font: 13px var(--mono); font-variant-numeric: tabular-nums; }
+  .bar i { display: block; height: 10px; border-radius: 2px; background: var(--c); width: var(--w); min-width: 2px; flex: none; max-width: calc(100% - 6.5rem); }
+  .ratio { grid-row: span 2; text-align: right; font: 600 15px var(--mono); font-variant-numeric: tabular-nums; color: var(--good); }
+  .ratio.worse { color: var(--muted); }
+  @media (max-width: 620px) {
+    .row { grid-template-columns: minmax(0, 1fr) auto; }
+    .label { grid-row: auto; grid-column: 1 / -1; }
+    .ratio { grid-row: 2 / span 2; grid-column: 2; }
+  }
+
+  /* tables and code */
+  .scroll { overflow-x: auto; background: var(--panel); border: 1px solid var(--rule); border-radius: 10px; }
+  table { border-collapse: collapse; width: 100%; font-size: 14px; }
+  th, td { text-align: left; padding: 9px 14px; border-bottom: 1px solid var(--rule); vertical-align: top; }
+  th { font: 500 11px var(--mono); letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+  tr:last-child td { border-bottom: 0; }
+  td.n { font-family: var(--mono); font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
+  code { font: 13px var(--mono); }
+  .pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  @media (max-width: 700px) { .pair { grid-template-columns: minmax(0, 1fr); } }
+  figure { margin: 0; min-width: 0; display: grid; gap: 6px; }
+  figcaption { font: 500 12px var(--mono); color: var(--c); }
+  pre { margin: 0; overflow-x: auto; background: var(--panel); border: 1px solid var(--rule); border-left: 3px solid var(--c);
+    border-radius: 6px; padding: 12px 14px; font: 12.5px/1.55 var(--mono); }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+  .chip { font: 500 12px var(--mono); padding: 4px 10px; border-radius: 999px; border: 1px solid var(--rule); background: var(--panel); }
+  .chip.done { color: var(--good); border-color: color-mix(in srgb, var(--good) 40%, var(--rule)); }
+  ul { margin: 0; padding-left: 1.2em; display: grid; gap: 8px; max-width: 70ch; }
+</style>
+
+<div class="wrap">
+  <header>
+    <div class="eyebrow">Music sync · rewrite report · 30 Nov 2026</div>
+    <h1>Lyric Constellation, Python <span class="star">✦</span> Rust</h1>
+    <p class="lede">The same app twice: it reads what Windows is playing, fetches synced lyrics and draws them full screen.
+      The Rust version replaces every Python part and keeps the HTML/JS screen (all 7 looks) untouched, so the
+      numbers below compare the two languages, not two designs.</p>
+    <div class="chips">
+      <span class="chip done">Phase 1 done: media, lyrics, windows, audio, beat, mood, hotkey</span>
+      <span class="chip done">Phase 2 done: Shazam (song by sound)</span>
+      <span class="chip done">Phase 3 done: Whisper word timing</span>
+    </div>
+  </header>
+
+  <section>
+    <h2>Measured on the same PC</h2>
+    <div class="key"><span style="--c: var(--py)">Python 3.13, PyInstaller build</span><span style="--c: var(--rs)">Rust 1.97, release build</span></div>
+    <div class="rows" id="better"></div>
+    <p class="note">Windows 10, both packaged builds, median of 3 runs in demo mode (the first song in songs.txt, 12 s after the window opened).
+      Live mode ran 30 s with nothing playing, so the CPU figure is the idle cost. CPU with music playing is still to measure.
+      Both download the Whisper model on first use, so neither zip includes it. Python's folder carries its runtime and the
+      Whisper engine (283 MB unpacked); Rust's is one 14.8 MB exe with everything built in.</p>
+  </section>
+
+  <section>
+    <h2>Where Python is ahead</h2>
+    <div class="rows" id="worse"></div>
+    <p class="note">Rust says more to do the same thing: types, error handling, and explicit locking where Python leans on the GIL.
+      The test count differs only because pytest counts each parametrized case separately; the Rust suite checks the same cases.</p>
+  </section>
+
+  <section>
+    <h2>File by file</h2>
+    <div class="scroll"><table>
+      <thead><tr><th>Python</th><th>Rust</th><th style="text-align:right">Lines py</th><th style="text-align:right">Lines rs</th><th>Library swap</th></tr></thead>
+      <tbody>
+        <tr><td><code>__init__.py</code> + <code>__main__.py</code></td><td><code>main.rs</code></td><td class="n">126</td><td class="n">142</td><td>logging → <code>log</code> + a 30-line rotating logger</td></tr>
+        <tr><td><code>media.py</code></td><td><code>media.rs</code></td><td class="n">255</td><td class="n">367</td><td>winrt → Microsoft's <code>windows</code> crate; asyncio tasks → threads</td></tr>
+        <tr><td>shazamio package</td><td><code>shazam.rs</code></td><td class="n">–</td><td class="n">231</td><td>shazamio + aiohttp → our own port of SongRec's fingerprint, no new crates</td></tr>
+        <tr><td><code>lyrics.py</code></td><td><code>lyrics.rs</code></td><td class="n">177</td><td class="n">330</td><td>re → <code>regex</code>, urllib → <code>ureq</code>, json → <code>serde</code>; difflib ported by hand</td></tr>
+        <tr><td><code>window.py</code></td><td><code>window.rs</code> + <code>shim.js</code></td><td class="n">188</td><td class="n">352</td><td>pywebview → Tauri 2 (same WebView2 engine)</td></tr>
+        <tr><td><code>audio.py</code></td><td><code>audio.rs</code></td><td class="n">73</td><td class="n">188</td><td>soundcard → <code>cpal</code>, numpy FFT → <code>rustfft</code></td></tr>
+        <tr><td><code>beat.py</code></td><td><code>beat.rs</code></td><td class="n">85</td><td class="n">142</td><td>numpy → plain loops (no vector library needed)</td></tr>
+        <tr><td><code>mood.py</code></td><td><code>mood.rs</code></td><td class="n">144</td><td class="n">226</td><td>same trained weights, compiled into the exe</td></tr>
+        <tr><td><code>hotkey.pyw</code></td><td><code>bin/hotkey.rs</code></td><td class="n">26</td><td class="n">31</td><td>ctypes → <code>windows</code> crate</td></tr>
+        <tr><td><code>learner.py</code></td><td><code>learner.rs</code></td><td class="n">82</td><td class="n">172</td><td>faster-whisper → <code>whisper-rs</code> (whisper.cpp), the same small.en model in 8-bit</td></tr>
+      </tbody>
+    </table></div>
+    <p class="note">Code lines only: blank lines, comments and tests left out.</p>
+  </section>
+
+  <section>
+    <h2>The same idea in both languages</h2>
+    <p>A new song starts loading while the old one may still be downloading. Python cancels the old task.
+      A Rust thread can't be cancelled from outside, so each loader carries its song's number and stops writing once a newer song took over.</p>
+    <div class="pair">
+      <figure style="--c: var(--py)"><figcaption>media.py</figcaption>
+<pre>if new_key != key:
+    key = new_key
+    if loader:
+        loader.cancel()
+    player.track_id += 1
+    loader = asyncio.create_task(
+        load_track(player, cur))</pre></figure>
+      <figure style="--c: var(--rs)"><figcaption>media.rs</figcaption>
+<pre>/// Run f only if song `id` is still current.
+fn still(player: &amp;Shared, id: u64,
+         f: impl FnOnce(&amp;mut Player)) -&gt; bool {
+    let mut p = lock(player);
+    if p.track_id != id { return false; }
+    f(&amp;mut p);
+    true
+}</pre></figure>
+    </div>
+    <p>The screen needed no rewrite. The page calls <code>pywebview.api.state()</code>; an 8-line script turns every such call into one Tauri command, the same trick the Android app already uses.</p>
+    <div class="pair">
+      <figure style="--c: var(--py)"><figcaption>window.py</figcaption>
+<pre>def state(self):
+    p = self._player
+    return {"rev": p.rev,
+            "pos": p.now(),
+            "playing": p.playing,
+            "beat": for_ui(p.beat),
+            ...}</pre></figure>
+      <figure style="--c: var(--rs)"><figcaption>window.rs</figcaption>
+<pre>pub fn state(&amp;mut self) -&gt; Value {
+    let mut p = lock(&amp;player);
+    json!({"rev": p.rev,
+           "pos": p.now(),
+           "playing": p.playing,
+           "beat": for_ui(&amp;p.beat),
+           ...})</pre></figure>
+    </div>
+  </section>
+
+  <section>
+    <h2>What the rewrite turned up</h2>
+    <ul>
+      <li>The compiler refused to pass a Windows thumbnail handle to another thread (it is not thread-safe). Python allowed the same thing silently.</li>
+      <li>Rust's memory figure stays flat at 8 MB of private memory; Python holds about 470 MB once numpy and the audio stack are loaded.</li>
+      <li>Both apps share <code>%APPDATA%\LyricConstellation</code>: the same lyrics cache, learned word times and settings, so you can switch between them freely.</li>
+      <li>Most of the remaining memory in both is Microsoft Edge WebView2 drawing the page, which neither language changes.</li>
+      <li>Shazam: Python leans on the shazamio package and its web stack. The Rust version computes the fingerprint itself in 231 lines
+        (a port of SongRec, so the Rust app is GPL-3.0 like the Android one), and the exe grew by 50 KB. On a clip of
+        Charlie Puth's "How Long" it named the song and the right second, including after the app's own 48 → 16 kHz audio path.</li>
+      <li>Whisper first ran 14× slower than Python. Rust's <code>cmake</code> crate drops CMake's Release flags on Windows, so
+        whisper.cpp was built without <code>/O2</code>. Adding the flag back made it 7× faster; Python's faster-whisper still wins, at 6.1 s against 9.9 s for 30 s of song.</li>
+      <li>whisper.cpp stamps each word piece with the moment it ends; faster-whisper reports when a word starts. Reading
+        whisper.cpp's times that way, the two apps save the same word times: 33 of the 34 words both heard agree within 50 ms.
+        Both peak at about 635 MB while transcribing, most of it the model.</li>
+    </ul>
+  </section>
+</div>
+
+<script>
+  // [metric, detail, python, rust, unit, shown python, shown rust]
+  const better = [
+    ['Start-up to window', 'demo mode, warm start', 1.21, 0.16, 's'],
+    ['Command start', '--version', 341, 11, 'ms'],
+    ['App memory', 'working set, demo', 120, 28, 'MB'],
+    ['Private memory', 'what the app itself holds', 469, 8, 'MB'],
+    ['Memory incl. WebView2', 'whole process tree, demo', 594, 492, 'MB'],
+    ['Memory in live mode', 'working set after 45 s', 146, 34, 'MB'],
+    ['CPU while idle', 'live mode, one core', 0.68, 0.05, '%', '0.68', '<0.1'],
+    ['Download', 'zipped, every feature', 115, 5.4, 'MB'],
+    ['Test suite', 'same cases', 1.2, 0.07, 's'],
+  ];
+  const worse = [
+    ['Whisper, 30 s of song', 'word timing, same model', 6.1, 9.9, 's'],
+    ['Lines of code', 'same features, no tests', 1156, 2173, ''],
+    ['Clean release build', 'Python needs none', 0, 328, 's', 'none', '≈5.5 min'],
+    ['Packages pulled in', 'direct 10 vs 12', 10, 473, '', '10', '473 crates'],
+  ];
+  const fmt = (v, u) => v.toLocaleString('en-US') + (u ? ' ' + u : '');
+  function render(id, rows, lowerWins) {
+    document.getElementById(id).innerHTML = rows.map(([m, d, py, rs, u, spy, srs]) => {
+      const max = Math.max(py, rs);
+      const ratio = lowerWins ? py / rs : rs / Math.max(py, 1);
+      const r = !lowerWins && py === 0 ? '' : (ratio >= 10 ? Math.round(ratio) : ratio.toFixed(1)) + '×';
+      return `<div class="row"><div class="label"><b>${m}</b><small>${d}</small></div>
+        <div class="bar" style="--c: var(--py)"><i style="--w: ${Math.max(py / max * 100, 1)}%"></i>${spy || fmt(py, u)}</div>
+        <div class="ratio ${lowerWins ? '' : 'worse'}">${r}</div>
+        <div class="bar" style="--c: var(--rs)"><i style="--w: ${Math.max(rs / max * 100, 1)}%"></i>${srs || fmt(rs, u)}</div></div>`;
+    }).join('');
+  }
+  render('better', better, true);
+  render('worse', worse, false);
+</script>

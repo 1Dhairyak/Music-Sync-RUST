@@ -1,0 +1,20 @@
+# Build output lives outside OneDrive (it is ~4 GB and rebuilt anyway).
+[build]
+target-dir = "C:/Users/Aman/.cargo-target/lyric-constellation"
+
+# whisper-rs builds whisper.cpp with CMake; Visual Studio Build Tools ships one.
+[env]
+CMAKE = "C:/Program Files (x86)/Microsoft Visual Studio/2022/BuildTools/Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/bin/cmake.exe"
+# The crate's shipped bindings are Linux-only; libclang (from the PyPI "libclang" wheel) makes Windows ones.
+LIBCLANG_PATH = "C:/Users/Aman/.cargo-target/tools/libclang"
+# The cmake crate replaces CMake's Release flags with its own, which on MSVC have no /O2: whisper.cpp ran unoptimized,
+# 14x slower than Python's faster-whisper. These are CMake's usual Release flags.
+CMAKE_C_FLAGS_RELEASE = "-nologo -MD -O2 -Ob2 -DNDEBUG"
+CMAKE_CXX_FLAGS_RELEASE = "-nologo -MD -O2 -Ob2 -DNDEBUG -EHsc"
+# On MSVC GGML_NATIVE adds no CPU flags, so name them. AVX2 = Intel 2013+ / AMD 2015+.
+# Trade-off: one AVX2 build; GGML_CPU_ALL_VARIANTS + GGML_BACKEND_DL would pick per CPU at run time if older PCs matter
+GGML_NATIVE = "OFF"
+GGML_AVX = "ON"
+GGML_AVX2 = "ON"
+GGML_FMA = "ON"
+GGML_F16C = "ON"

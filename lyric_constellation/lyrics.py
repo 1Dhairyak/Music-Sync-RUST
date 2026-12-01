@@ -193,7 +193,7 @@ def word_times(lines):
             # Enhanced LRC: every word already has its own time.
             line = [{"t": int(m) * 60 + float(s), "w": w.strip()} for m, s, w in tagged if w.strip()]
         else:
-            # ponytail: plain LRC only times the line, so we spread its words out by their length
+            # Trade-off: plain LRC only times the line, so we spread its words out by their length
             # (long words take longer to sing). Learner later replaces these guesses with what it hears.
             line_words = body.split()
             if i + 1 < len(lines):
