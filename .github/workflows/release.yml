@@ -1,9 +1,12 @@
-# Push a version tag (git tag v1.0.1 && git push --tags) and this builds the Windows download and publishes the release.
-# Asset names must stay exactly as they are: the README download buttons link to them.
+# Builds the Rust app (rust/) on Windows and publishes it as a GitHub release.
+#   Release: set the new version in rust/Cargo.toml and rust/tauri.conf.json, commit, then
+#            git tag rust-v1.0.2 && git push origin rust-v1.0.2      (a plain v1.0.2 tag works too)
+#   Trial build, no release: Actions > Release > Run workflow; the zip is attached to that run.
 name: Release
 on:
   push:
-    tags: ["v*"]
+    tags: ["rust-v*", "v*"]
+  workflow_dispatch:
 
 permissions:
   contents: write   # needed to create the release
@@ -13,16 +16,48 @@ jobs:
     runs-on: windows-latest
     env:
       GH_TOKEN: ${{ github.token }}
+      # rust/.cargo/config.toml names folders on the PC it was written on; environment variables take precedence.
+      CARGO_TARGET_DIR: ${{ github.workspace }}/target
+      CMAKE: cmake                              # on the runner's PATH
+      LIBCLANG_PATH: C:\Program Files\LLVM\bin  # LLVM comes with the runner
+    defaults:
+      run:
+        working-directory: rust
+        shell: bash
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
         with:
-          python-version: "3.13"
-      - run: pip install -r requirements.txt pyinstaller==6.22.3
-      - run: python -m PyInstaller LyricConstellation.spec
-      - run: Compress-Archive dist/LyricConstellation LyricConstellation-Windows.zip
-      # the Android app isn't rebuilt here: carry the APK over from the latest release so its button keeps working
-      - run: gh release download --pattern LyricConstellation-Android.apk
-      # title "Lyric Constellation 1.0.1" for tag v1.0.1, like the earlier releases
-      - run: gh release create "$GITHUB_REF_NAME" LyricConstellation-Windows.zip LyricConstellation-Android.apk --title "Lyric Constellation ${GITHUB_REF_NAME#v}" --generate-notes
-        shell: bash
+          workspaces: rust -> ../target
+
+      - name: Version (and, for a tag, check it matches Cargo.toml)
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            tag="${GITHUB_REF_NAME#rust-}"; tag="${tag#v}"
+            [ "$tag" = "$version" ] || { echo "::error::Tag $GITHUB_REF_NAME does not match version $version in rust/Cargo.toml"; exit 1; }
+          fi
+
+      - run: cargo test --release
+      - run: cargo build --release
+
+      - name: Package
+        run: |
+          mkdir LyricConstellation-Rust
+          cp "$CARGO_TARGET_DIR/release/lyric-constellation.exe" "$CARGO_TARGET_DIR/release/hotkey.exe" LyricConstellation-Rust/
+          cp LICENSE LyricConstellation-Rust/LICENSE.txt
+          cp release/README.txt LyricConstellation-Rust/README.txt
+          7z a -bso0 LyricConstellation-Rust-Windows.zip LyricConstellation-Rust
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: LyricConstellation-Rust-Windows
+          path: rust/LyricConstellation-Rust-Windows.zip
+
+      - name: Publish the release
+        if: github.ref_type == 'tag'
+        run: >
+          gh release create "$GITHUB_REF_NAME" LyricConstellation-Rust-Windows.zip
+          --title "Lyric Constellation $VERSION (Rust)" --notes-file release/NOTES.md --generate-notes

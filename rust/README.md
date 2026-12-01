@@ -33,6 +33,19 @@ Needs Rust and Visual Studio 2022 Build Tools (C++), which also provides the CMa
 (unpacked from the PyPI `libclang` wheel; `whisper-rs` needs it to read whisper.cpp's headers). It also passes `/O2`:
 the `cmake` crate drops CMake's own Release flags on MSVC, and without them Whisper runs 7x slower.
 
+## Releasing
+
+`.github/workflows/release.yml` builds the exe on GitHub's Windows machines, runs the tests and publishes the zip.
+Set the new version in `Cargo.toml` and `tauri.conf.json`, commit, then push a tag:
+
+```powershell
+git tag rust-v1.0.2
+git push rust rust-v1.0.2
+```
+
+To try a build without releasing: Actions > Release > Run workflow (the zip is attached to the run).
+The zip's `README.txt` and the release text come from `release/`.
+
 ## License
 
 GPL-3.0-or-later (see `LICENSE`), because `src/shazam.rs` is a port of SongRec's fingerprinting, the same code the

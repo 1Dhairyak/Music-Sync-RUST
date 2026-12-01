@@ -1,3 +1,4 @@
+# Paths below are for this PC; the release workflow sets CARGO_TARGET_DIR, CMAKE and LIBCLANG_PATH, which win.
 # Build output lives outside OneDrive (it is ~4 GB and rebuilt anyway).
 [build]
 target-dir = "C:/Users/Aman/.cargo-target/lyric-constellation"
