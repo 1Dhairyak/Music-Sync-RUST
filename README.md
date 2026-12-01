@@ -1,32 +1,59 @@
-# Lyric Constellation
+# Lyric Constellation, in Rust
 
 **Turns whatever you play on Spotify, YouTube Music or YouTube into full-screen, time-synced animated lyrics.**
 Every word lights up the moment it's sung, in one of 7 animated styles. No login, no API keys: it reads the song
 from Windows itself.
 
+This repository is the app rewritten in **Rust** ([`rust/`](rust/)). The original Python version
+([`lyric_constellation/`](lyric_constellation/)) is kept beside it as the reference, file for file, so the two can be
+compared. Both draw the same screen ([`ui/`](ui/), HTML canvas + JavaScript), unchanged.
+
 ![Lyric Constellation switching between the Pink Poster, Pop Colors and Ink Sketch looks](docs/demo.gif)
 
-<p>
-  <a href="https://github.com/1Dhairyak/Spotify-YouTube-music-visualizer-software/releases/latest/download/LyricConstellation-Windows.zip"><img alt="Download for Windows" src="https://img.shields.io/badge/Download-Windows-0078D6?style=for-the-badge&logo=windows&logoColor=white" height="40"></a>
-  &nbsp;
-  <a href="https://github.com/1Dhairyak/Spotify-YouTube-music-visualizer-software/releases/latest/download/LyricConstellation-Android.apk"><img alt="Download for Android" src="https://img.shields.io/badge/Download-Android-3DDC84?style=for-the-badge&logo=android&logoColor=white" height="40"></a>
-</p>
+## Python vs Rust
 
-## Install (Windows 10 / 11)
+Measured on the same PC (Windows 10, Intel i5-10500H), both as packaged builds, median of 3 runs:
 
-1. Click **Download for Windows** above and unzip `LyricConstellation-Windows.zip` anywhere (Desktop is fine).
-2. Open the folder and double-click **`LyricConstellation.exe`**.
-   Windows may say *"Windows protected your PC"* because the app isn't signed: click **More info → Run anyway**.
-3. Play a song in Spotify, YouTube Music or YouTube. The lyrics appear within a second or two.
+| | Python | Rust |
+|---|---|---|
+| Start-up to window | 1.21 s | **0.16 s** |
+| App memory (working set) | 120 MB | **28 MB** |
+| Private memory | 469 MB | **8 MB** |
+| CPU with nothing playing | 0.68 % | **under 0.1 %** |
+| Download, zipped | 115 MB (a folder) | **5.4 MB (one exe)** |
+| Test suite | 1.2 s | **0.07 s** |
+| Whisper, 30 s of song | **6.1 s** | 9.9 s |
+| Lines of code (no tests) | **1,156** | 2,173 |
+| Clean build | **none needed** | about 5.5 min |
 
-Nothing else to install: Python and everything the app needs are inside the folder. It uses the Microsoft Edge
-WebView2 engine, which Windows 11 and up-to-date Windows 10 already have (if the window stays blank, install the
-free [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/)). To uninstall, delete the folder
-and `%APPDATA%\LyricConstellation`.
+Both save the same word times when listening (33 of 34 words within 50 ms) and identify songs the same way.
+Most of the memory left in both is the Edge WebView2 engine drawing the page. The full write-up, with the code
+side by side: [`rust/comparison.html`](rust/comparison.html).
 
-**Android 8+:** open the `.apk` on your phone to install it, then allow the *microphone*: play a song out loud nearby
-and the app recognizes it (like Shazam), then keeps listening every 20 seconds to stay in time. The Android app has
-the Constellation look; the Windows app has all 7.
+## Run it (Windows 10 / 11)
+
+Needs [Rust](https://rustup.rs) and [Visual Studio 2022 Build Tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/)
+with the C++ workload (it also brings the CMake that builds whisper.cpp), plus `libclang.dll`
+(see [rust/README.md](rust/README.md#building)).
+
+```powershell
+cd rust
+cargo run --release              # live: follows what you play
+cargo run --release -- --demo 15 # the first song in songs.txt, 15 seconds in (no music player needed)
+cargo test --release             # 32 tests
+```
+
+Other options: `--preload` (download lyrics for every song in `songs.txt`), `--probe` (print what Windows reports
+about each player), `--version`. The release exe is a single 15 MB file with everything inside; it uses the Microsoft
+Edge WebView2 engine, which Windows 11 and up-to-date Windows 10 already have, and needs a CPU with AVX2
+(Intel 2013+, AMD 2015+). Settings, the lyrics cache and the log live in `%APPDATA%\LyricConstellation`, shared with
+the Python version. The first English song it hears downloads the Whisper model (264 MB) there.
+
+`rust/.cargo/config.toml` holds paths for the PC this was built on (the build folder, CMake, libclang): change them
+to match yours.
+
+Ready-made downloads of the Python version and the Android app are on the
+[original repository's releases page](https://github.com/1Dhairyak/Spotify-YouTube-music-visualizer-software/releases/latest).
 
 ## Features
 
@@ -37,8 +64,8 @@ the Constellation look; the Windows app has all 7.
 - **Learns word timing by listening.** Lyrics sites only time each *line*. While an English song plays, Whisper
   (speech recognition, runs offline on the CPU) hears which word is sung when and saves it, so replays follow the
   singing word for word. Across 32 songs (4,152 words) the first guess was off by a median of 205 ms; listening
-  fixes that (measure it yourself: `python tools/sync_report.py`).
-- **Knows an emotional song when it hears one.** A small model I trained on 264 labelled songs reads the lyrics
+  fixes that.
+- **Knows an emotional song when it hears one.** A small model trained on 264 labelled songs reads the lyrics
   (English and romanized Hindi/Punjabi) and listens to the music (brightness, drums, beat, swells). Ballads get a
   calm mode: muted colors, slower motion. 93% accurate in cross-validation.
 - **Moves with the music:** pulses on the beat, sound-level bars around the album cover, a countdown of the time left.
@@ -76,69 +103,61 @@ the seek bar, the looks (or **Mix**), Constellation's color (or **Cycle** or the
 | D / S | All screens or one / swap what each screen shows |
 | ← / →, 0 | Shift lyric timing earlier / later, reset |
 
-**Ctrl+Alt+Z from anywhere** (when running from source): double-click `hotkey.pyw` once; the shortcut then opens
-or closes the app.
+**Ctrl+Alt+Z from anywhere:** run `hotkey.exe` (built next to the app) once; the shortcut then opens or closes the app.
 
 ## How it works
 
 ```mermaid
 flowchart LR
     A["Spotify / YouTube"] --> B["Windows media controls"]
-    B --> C["media.py: what's playing"]
-    C --> D["lyrics.py: LRCLIB lyrics + word timing"]
+    B --> C["media.rs: what's playing"]
+    C --> D["lyrics.rs: LRCLIB lyrics + word timing"]
     D --> E["Player (shared state)"]
     C --> E
     E --> F["ui/index.html: draws each word on time"]
-    S["audio.py: speaker sound"] --> G["Whisper word timing · mood · beat · level bars"]
+    S["audio.rs: speaker sound"] --> G["learner.rs Whisper · mood.rs · beat.rs · shazam.rs · level bars"]
     G --> E
 ```
 
-Python finds the song and its timed lyrics; a web page in a full-screen window (pywebview + Edge WebView2) draws
-them on an HTML canvas, asking Python for the song position 4 times a second and keeping its own clock in between.
+Rust finds the song and its timed lyrics; a web page in a full-screen window (Tauri + Edge WebView2) draws them on
+an HTML canvas, asking Rust for the song position 4 times a second and keeping its own clock in between. The page was
+written for the Python app's `pywebview.api`; [`rust/src/shim.js`](rust/src/shim.js) (8 lines) answers those same
+calls from Rust, so the page runs unchanged.
 
-**Full walkthrough, file map and interview Q&A: [docs/HOW_IT_WORKS.md](docs/HOW_IT_WORKS.md).**
+Each Rust file has the same name and section order as its Python twin:
 
-**Built with:** Python, pywebview, winrt (Windows media API), numpy (FFT audio analysis), faster-whisper,
-shazamio, HTML canvas + JavaScript, pytest, ruff, GitHub Actions, PyInstaller.
+| Python | Rust | What it does |
+|---|---|---|
+| `__main__.py` | `main.rs` | starts everything; `--demo`, `--preload`, `--probe` |
+| `media.py` | `media.rs` | follows what Windows is playing |
+| (shazamio) | `shazam.rs` | recognizes a song by sound (a port of SongRec's fingerprint) |
+| `lyrics.py` | `lyrics.rs` | LRCLIB lyrics, word timing, matching heard words to lyrics |
+| `window.py` | `window.rs` | the windows on each monitor and every call the page makes |
+| `audio.py` | `audio.rs` | records the speakers; the level bars |
+| `beat.py` | `beat.rs` | tempo and beat |
+| `mood.py` | `mood.rs` | calm or lively (the same trained weights) |
+| `learner.py` | `learner.rs` | Whisper word timing (whisper.cpp in place of faster-whisper) |
+| `hotkey.pyw` | `bin/hotkey.rs` | Ctrl+Alt+Z |
 
-## Run from source
+**Built with:** Rust, Tauri 2, the `windows` crate (Windows media API), cpal (speaker recording), rustfft,
+whisper-rs (whisper.cpp), ureq, serde, regex, HTML canvas + JavaScript.
 
-Needs Windows 10/11 and [Python 3.10+](https://www.python.org/downloads/) (tick *"Add python.exe to PATH"* when
-installing it).
+The Python version's own walkthrough and interview Q&A: [docs/HOW_IT_WORKS.md](docs/HOW_IT_WORKS.md).
 
-- **Easiest:** double-click `install.bat` once, then `run.bat` to start the app.
-- **Or in a terminal:**
+## The Python version
 
-```powershell
-pip install -r requirements.txt
-python app.py              # live: follows what you play
-python app.py --demo 15    # demo with the first song in songs.txt, 15 seconds in (no music player needed)
-```
+Still runs as before: `pip install -r requirements.txt`, then `python app.py` (or `install.bat` and `run.bat`).
+Tests: `pip install -r requirements-dev.txt`, then `pytest` (41 tests) and `ruff check .`.
 
-Other options: `--preload` (download lyrics for every song in `songs.txt`), `--probe` (print what Windows reports
-about each player), `--version`. Settings, the lyrics cache and the log are in `%APPDATA%\LyricConstellation`.
-
-## Develop
-
-```powershell
-pip install -r requirements-dev.txt
-pytest          # 41 tests: lyrics, word timing, title cleanup, cache, mood, listening, screens
-ruff check .
-```
-
-GitHub Actions runs both on every push.
-
-- **Release:** bump `__version__` in `lyric_constellation/__init__.py`, then `git tag v1.0.1` and `git push --tags`.
-  GitHub Actions builds the Windows zip and publishes the release (`.github/workflows/release.yml`).
-- **Build the Windows download by hand:** `python -m PyInstaller LyricConstellation.spec`, then zip
-  `dist/LyricConstellation` as `LyricConstellation-Windows.zip`.
 - **Retrain the mood model:** `python tools/train_mood.py fetch`, then `python tools/train_mood.py train`
-  (prints its accuracy and writes `lyric_constellation/mood_model.json`).
+  (writes `lyric_constellation/mood_model.json`, which the Rust app builds in).
 - **Add or drop a look:** each look is one file in `ui/looks/` plus one `<script>` line in `ui/index.html`.
+  Both versions pick it up.
 - **Android:** `android/gradlew assembleRelease` (the app is `ui/index.html` with the Constellation look, plus
   `android/web/android.js` in place of Python, and a Java port of SongRec's Shazam fingerprinting).
 
 ## License
 
-MIT, except the Android app in `android/`, which is GPL-3.0 (it ports SongRec's GPL code); see [NOTICE.md](NOTICE.md).
-Fonts in `ui/fonts/` are from Google Fonts under the SIL Open Font License (Permanent Marker: Apache 2.0).
+The Rust app in `rust/` is GPL-3.0-or-later ([rust/LICENSE](rust/LICENSE)), because `shazam.rs` ports SongRec's
+GPL code; so is the Android app in `android/`. The Python app is MIT; see [NOTICE.md](NOTICE.md). Fonts in
+`ui/fonts/` are from Google Fonts under the SIL Open Font License (Permanent Marker: Apache 2.0).
